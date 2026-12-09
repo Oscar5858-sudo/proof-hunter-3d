@@ -152,11 +152,13 @@ a{color:#fff}
     3. Get within ~45 m and frame the target inside the brackets until they turn <b style="color:#59ff8a">green</b>.<br>
     4. Tap the shutter to submit your <b>claim</b>.<br>
     5. Contributors vote (stake-weighted). &gt;50% yes = you get paid, minus the 2.5% protocol fee. Better framing &amp; distance = better odds.<br>
-    6. After each claim you become a <b class="neon-c">judge</b>: vote on another player's claim and spot the fakes.
+    6. After each claim you become a <b class="neon-c">judge</b>: vote on another player's claim and spot the fakes.<br>
+    7. <b style="color:#ff9a1f">Watch the traffic!</b> A car hit throws you to the curb, sets you on fire and costs a little ETH.
   </div>
   <button class="btn" id="play">PLAY</button>
   <a href="https://poidh.xyz/base/bounty/1584" target="_blank" rel="noopener">Bounty: Make the best poidh mobile game &rarr;</a><a href="https://poidh.xyz" target="_blank" rel="noopener">poidh.xyz</a>
   <div class="foot">Made for the poidh mobile game bounty &middot; MIT License &middot; demo ETH only, no real funds</div>
+  <div class="foot" style="opacity:.45">build v2 &middot; car crash + fire</div>
 </div>
 
 <div class="ov" id="vote">
@@ -213,6 +215,7 @@ window.addEventListener('unhandledrejection',function(e){err('Error: '+((e.reaso
 window.addEventListener('error',function(e){if(e.message&&!/ResizeObserver/.test(e.message))err('Error: '+e.message)});
 })();
 </script>
+<div id="ver" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 2px);z-index:9999;font:10px monospace;color:#fff;opacity:.55;pointer-events:none">v2 crash</div>
 <script type="text/plain" id="gamesrc">window.__gameReady=1;
 
 import * as THREE from 'three';
@@ -439,7 +442,7 @@ function weatherUpdate(dt){
   if(weather==='wind')windV=windDir*6*(0.6+0.4*Math.sin(T*1.5));else windV*=Math.max(0,1-dt*2);
   if(weather==='storm'&&state==='play'){nextBolt-=dt;if(nextBolt<=0)bolt()}
   lightning=Math.max(0,lightning-dt*3);ambL.intensity=0.25+lightning*5;
-  if(state==='play'&&Math.abs(windV)>0.05){player.position.x+=windV*dt;if(collide(player.position))bump()}
+  if(state==='play'&&burnT<=0&&Math.abs(windV)>0.05){player.position.x+=windV*dt;if(collide(player.position))bump()}
   if(snow.visible){const px=player.position.x,pz=player.position.z,fall=weather==='wind'?2:3.5,drift=weather==='wind'?windV*3:0.6;
     for(let i=0;i<SN;i++){const o=i*3;snowPos[o]+=(drift+Math.sin(T+i)*0.4)*dt;snowPos[o+1]-=fall*dt;if(snowPos[o+1]<0)snowPos[o+1]=40;
       snowPos[o]=px+((snowPos[o]-px+105)%70)-35;snowPos[o+2]=pz+((snowPos[o+2]-pz+105)%70)-35}
@@ -474,7 +477,45 @@ const player=new THREE.Group(),walk={};
   const gh=new THREE.Mesh(new THREE.CapsuleGeometry(0.45,1.2,4,10),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.22,depthFunc:THREE.GreaterDepth,depthWrite:false}));gh.position.y=1.2;player.add(gh);
   player.userData.anim=(t,m)=>{const a=Math.sin(t*10)*0.7*m;walk['l-1'].rotation.x=a;walk['l1'].rotation.x=-a;walk['a-1'].rotation.x=-a*0.8;walk['a1'].rotation.x=a*0.8};
 }
+player.scale.setScalar(0.8);   // slightly smaller character
 player.position.set(20,0,40);scene.add(player);
+// ---- car hit: the car throws you to the curb, you burn, lose a little ETH, then respawn with a short shield ----
+const FIRE_PEN=0.0005;let burnT=0,invT=0,knock=null;
+const fire=new THREE.Group(),fireMats=[0xff3b0a,0xff9a1f,0xffe066].map(c=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false,fog:false})),fireP=[];
+for(let i=0;i<18;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),fireMats[i%3]);fire.add(m);fireP.push(m)}
+fire.visible=false;player.add(fire);
+function setBurnGlow(on){player.traverse(o=>{if(o.isMesh&&o.material&&o.material.emissive&&o.material.color){if(on){o.material.emissive.setHex(0xff3300)}else{o.material.emissive.setHex(0x000000);o.material.emissiveIntensity=1}}})}
+function carHit(p){
+  if(burnT>0||invT>0)return null;
+  for(let k=0;k<CN;k++){const c=cars[k];let cx,cz,hx,hz;
+    if(c.axis){cx=c.line-c.dir*1.8;cz=c.pos;hx=0.93;hz=2.15}else{cx=c.pos;cz=c.line+c.dir*1.8;hx=2.15;hz=0.93}
+    if(Math.abs(p.x-cx)<hx+0.6&&Math.abs(p.z-cz)<hz+0.6)return c}
+  return null;
+}
+function startBurn(c){
+  const p=player.position;burnT=1.9;
+  const side=(c.axis?p.x-c.line:p.z-c.line)>=0?1:-1;
+  const to=new THREE.Vector3(p.x,0,p.z);if(c.axis)to.x=c.line+side*5.2;else to.z=c.line+side*5.2;collide(to);
+  knock={t:0,from:new THREE.Vector3(p.x,0,p.z),to};
+  const pen=Math.min(balance,FIRE_PEN);balance-=pen;refreshHud();
+  toast('\uD83D\uDD25 A car hit you! You burn'+(pen>0?' \u00b7 \u039E -'+pen.toFixed(4):'')+' \u00b7 watch the traffic');
+  shake=1.4;beep(70,0.35,'sawtooth',0.09);beep(55,0.5,'square',0.05);if(navigator.vibrate)navigator.vibrate([60,40,120]);
+  setBurnGlow(true);fire.visible=true;
+}
+function burnUpdate(dt){
+  if(state!=='play'&&burnT>0){burnT=0;knock=null;fire.visible=false;setBurnGlow(false);player.rotation.x=0}
+  if(burnT>0){
+    burnT-=dt;
+    if(knock){knock.t=Math.min(1,knock.t+dt/0.35);const e=knock.t;player.position.x=knock.from.x+(knock.to.x-knock.from.x)*e;player.position.z=knock.from.z+(knock.to.z-knock.from.z)*e;player.position.y=Math.sin(e*Math.PI)*1.6;if(e>=1)knock=null}
+    else player.position.y=0;
+    player.rotation.x=-Math.min(1,(1.9-burnT)*5)*1.35;   // falls over
+    for(let i=0;i<fireP.length;i++){const ph=(T*1.8+i/fireP.length)%1;fireP[i].position.set(Math.sin(i*7)*0.45*(1-ph*0.5),0.35+ph*2.0,Math.cos(i*5)*0.3);fireP[i].scale.setScalar(0.4+(1-ph)*1.3)}
+    for(const m of fireMats)m.opacity=0.65+0.3*Math.sin(T*40);
+    player.traverse(o=>{if(o.isMesh&&o.material&&o.material.emissive&&o.material.emissive.getHex()!==0)o.material.emissiveIntensity=0.6+0.5*Math.sin(T*30)});
+    if(burnT<=0){burnT=0;knock=null;fire.visible=false;setBurnGlow(false);player.rotation.x=0;invT=2.5}
+  }else if(invT>0){invT-=dt;player.visible=Math.floor(T*10)%2===0||invT<=0;if(invT<=0){invT=0;player.visible=true}}
+  else if(state==='play'){const c=carHit(player.position);if(c)startBurn(c)}
+}
 
 function glow(mesh,color,s=1.1){
   const m=new THREE.Mesh(mesh.geometry,new THREE.MeshBasicMaterial({color:hdr(color,1.1),side:THREE.BackSide,fog:false}));
@@ -691,7 +732,7 @@ function evaluate(useRay){
   return best;
 }
 
-function shoot(){
+function shoot(){if(burnT>0)return;
   if(state!=='play'||cooldown>0)return;
   if(camMode===1){toast('Top view is for scouting \u2014 switch to CHASE view to snap');return}
   cooldown=0.7;if(navigator.vibrate)navigator.vibrate(30);shutterSound();
@@ -830,7 +871,7 @@ function update(dt){
   if(keys.KeyQ)yaw+=dt*1.8;if(keys.KeyE)yaw-=dt*1.8;
   if(state==='menu')yaw+=dt*0.15;
   const mag=Math.min(1,Math.hypot(ix,iy));
-  if(state==='play'&&mag>0.05){
+  if(state==='play'&&burnT<=0&&mag>0.05){
     if(lookId===null&&iy>0.3&&Math.abs(ix)<0.4){let nt=null,nd2=1e9;for(const t of targets){if(t.done)continue;const dd=Math.hypot(t.root.position.x-player.position.x,t.root.position.z-player.position.z);if(dd<nd2){nd2=dd;nt=t}}
       if(nt){const hh=Math.atan2(-(nt.root.position.x-player.position.x),-(nt.root.position.z-player.position.z));const d2=Math.atan2(Math.sin(hh-yaw),Math.cos(hh-yaw));yaw+=d2*Math.min(1,dt*0.5)}}
     const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rxv=Math.cos(yaw),rzv=-Math.sin(yaw);
@@ -839,7 +880,8 @@ function update(dt){
     const ty=Math.atan2(vx,vz);let d=ty-player.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));player.rotation.y+=d*Math.min(1,dt*10);
     player.position.y=Math.abs(Math.sin(T*12))*0.08;
   }
-  player.userData.anim(T,state==='play'?mag:0);
+  burnUpdate(dt);
+  player.userData.anim(T,state==='play'&&burnT<=0?mag:0);
   const k=1-Math.exp(-dt*(camMode?3:5)),px0=player.position.x,py0=player.position.y,pz0=player.position.z;
   let tx,ty,tz,ly,fv;
   if(camMode===0){CAM_DIST=8+pitch*11;const cp=Math.cos(pitch),sp2=Math.sin(pitch),sw=Math.sin(T*1.3)*0.05*(mag>0.05?1.6:0.5);
