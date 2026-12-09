@@ -90,6 +90,7 @@ Then open `http://localhost:8000` in Chrome. You need an internet connection bec
 | File | What it is |
 |---|---|
 | `index.html` | The whole game (HTML, CSS and JavaScript) |
+| `LICENSE` | MIT license |
 | `logo.png` | poidh logo used in the game and on the player's backpack |
 | `og-image.png` | Preview image for social sharing |
 
@@ -101,7 +102,7 @@ Then open `http://localhost:8000` in Chrome. You need an internet connection bec
 
 ## License
 
-MIT License.
+MIT License. See [LICENSE](LICENSE). The only third-party code is [three.js](https://threejs.org) (MIT), loaded from a CDN.
 
 ## Disclaimer
 
